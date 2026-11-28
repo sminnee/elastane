@@ -1,0 +1,29 @@
+#!/usr/bin/env node
+// A stub of the aws CLI. It appends its arguments, one JSON line per call,
+// to $AWS_STUB_LOG. It copies a zip given as fileb:// to $AWS_STUB_ZIP.
+// `lambda get-function` prints the next status from $AWS_STUB_STATUSES
+// ("Successful" by default). $AWS_STUB_FAIL="<service> <command>" exits 1.
+import { appendFileSync, copyFileSync, readFileSync, writeFileSync, existsSync } from "node:fs";
+
+const args = process.argv.slice(2);
+appendFileSync(process.env.AWS_STUB_LOG, `${JSON.stringify(args)}\n`);
+const call = args.slice(0, 2).join(" ");
+
+if (call === process.env.AWS_STUB_FAIL) {
+  console.error(`stub: ${call} failed`);
+  process.exit(1);
+}
+if (call === "lambda update-function-code") {
+  const zip = args[args.indexOf("--zip-file") + 1].replace(/^fileb:\/\//, "");
+  copyFileSync(zip, process.env.AWS_STUB_ZIP);
+  console.log("{}");
+}
+if (call === "lambda get-function") {
+  const counter = `${process.env.AWS_STUB_LOG}.polls`;
+  const n = existsSync(counter) ? Number(readFileSync(counter, "utf8")) : 0;
+  writeFileSync(counter, String(n + 1));
+  const statuses = (process.env.AWS_STUB_STATUSES ?? "Successful").split(",");
+  const [status, reason] = statuses[Math.min(n, statuses.length - 1)].split(":");
+  console.log(JSON.stringify({ Configuration: { LastUpdateStatus: status, LastUpdateStatusReason: reason } }));
+}
+if (call === "cloudfront create-invalidation") console.log("{}");
