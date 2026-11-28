@@ -1,0 +1,52 @@
+{
+  "name": "elastane",
+  "version": "0.0.1",
+  "description": "Deploy a Hono + Vite site to CloudFront, Lambda, DynamoDB and S3, with a local DynamoDB for dev.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sminnee/elastane.git",
+    "directory": "packages/elastane"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./client": {
+      "types": "./dist/client.d.ts",
+      "default": "./dist/client.js"
+    }
+  },
+  "bin": {
+    "elastane": "./dist/cli/index.js"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "tsc -p tsconfig.build.json",
+    "test": "vitest run",
+    "prepublishOnly": "pnpm build"
+  },
+  "dependencies": {
+    "@aws-sdk/client-dynamodb": "^3.1175.0",
+    "classic-level": "^3.0.0",
+    "dynalite": "^4.0.0",
+    "esbuild": "^0.28.2",
+    "fflate": "^0.8.3"
+  },
+  "devDependencies": {
+    "@aws-sdk/lib-dynamodb": "^3.1178.0",
+    "@types/node": "^26.6.11",
+    "hono": "^4.13.23",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}
