@@ -80,6 +80,16 @@ data "aws_iam_policy_document" "publish" {
       resources = [var.function_arn]
     }
   }
+
+  dynamic "statement" {
+    for_each = var.viewer_request_function ? [1] : []
+
+    content {
+      sid       = "PublishSiteViewerRequestFunction"
+      actions   = ["cloudfront:DescribeFunction", "cloudfront:UpdateFunction", "cloudfront:PublishFunction"]
+      resources = [var.viewer_request_function_arn]
+    }
+  }
 }
 
 resource "aws_iam_role" "publish" {
