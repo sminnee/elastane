@@ -314,14 +314,15 @@ The outputs are `publish_role_arn`, and `function_role_arn` for `tofu/site`'s `f
 
 ## Deploy
 
-Each push to `main` runs this workflow. It builds `web/`. Then `elastane deploy` does four steps:
+Each push to `main` runs this workflow. It builds `web/`. Then `elastane deploy` does these steps:
 
 1. It bundles `api/src/lambda.ts` with all its dependencies and updates the function.
 2. It waits until the update succeeds, for at most 5 minutes.
 3. It syncs `web/dist/` to the bucket, and deletes files that are not in `web/dist/`.
-4. It invalidates `/*` on the distribution.
+4. With `--viewer-request`, it updates the viewer-request function's code and publishes it.
+5. It invalidates `/*` on the distribution.
 
-The function goes first, so new pages never call an old API. The deploy stops at the first failed step.
+The function goes first, so new pages never call an old API. The viewer-request function follows the sync, so a rewrite can point at files the sync has just added. The deploy stops at the first failed step. If the viewer-request step fails, the new files are live under the old rule, with no invalidation; run the deploy again.
 
 ```yaml
 name: deploy
@@ -345,26 +346,47 @@ jobs:
         with:
           role-to-assume: ${{ vars.AWS_PUBLISH_ROLE_ARN }}
           aws-region: ap-southeast-6
-      - run: pnpm exec elastane deploy --api api/src/lambda.ts --static web/dist
+      - run: pnpm exec elastane deploy --api api/src/lambda.ts --static web/dist --viewer-request infra/viewer-request.js
         env:
           SITE_BUCKET: ${{ vars.SITE_BUCKET }}
           SITE_DISTRIBUTION_ID: ${{ vars.SITE_DISTRIBUTION_ID }}
           SITE_FUNCTION_NAME: ${{ vars.SITE_FUNCTION_NAME }}
+          SITE_VIEWER_REQUEST_FUNCTION: ${{ vars.SITE_VIEWER_REQUEST_FUNCTION }}
 ```
 
-A site without S3 has no `web/`, so it drops the build and `--static`. A site without Lambda drops `--api`.
+A site without S3 has no `web/`, so it drops the build and `--static`. A site without Lambda drops `--api`. A site without a viewer-request function drops `--viewer-request` and its variable.
 
 | Flag | Needs | Does |
 | --- | --- | --- |
 | `--api <entry>` | `SITE_FUNCTION_NAME` | Bundles the entry, updates the function, waits for the update. |
 | `--static <dir>` | `SITE_BUCKET` | Syncs the directory to the bucket. |
+| `--viewer-request <file.js>` | `SITE_VIEWER_REQUEST_FUNCTION` | Updates the viewer-request function's code and publishes it. |
 | (always) | `SITE_DISTRIBUTION_ID` | Invalidates `/*`. |
 
-Give `--api`, `--static`, or both. A missing variable, or a missing or empty `--static` directory, stops the deploy before any `aws` call.
+Give at least one of `--api`, `--static` and `--viewer-request`. A missing variable, a missing or empty `--static` directory, or a missing or empty `--viewer-request` file stops the deploy before any `aws` call.
 
 The sync deletes the files of the previous build at once. A visitor who has the old `index.html` open can then get 403 for an old asset, until the page reloads.
 
 `elastane deploy` runs the `aws` CLI, which GitHub's runners have. It needs only the publish role's actions.
+
+### Viewer-request function
+
+The distribution's default root object, `index.html`, applies only at `/`. A request for `/posts/hello/` asks S3 for the key `posts/hello/`, which does not exist, so S3 answers 403. A static site with such URLs needs a rewrite to `/posts/hello/index.html`. That rule belongs to the site, so the site repo owns the code.
+
+With `viewer_request_function = true`, `tofu/site` makes a CloudFront Function, `<name>-viewer-request`, on each viewer request of the default cache behaviour. With S3, `/api/*` does not run it; without S3, every path does. Its first code passes each request through. The site's deploy replaces the code with `--viewer-request <file.js>`: JavaScript for the `cloudfront-js-2.0` runtime, at most 10 KB, with a top-level `handler(event)`. For example:
+
+```js
+function handler(event) {
+  var request = event.request;
+  if (request.uri.endsWith("/")) request.uri += "index.html";
+  else if (!request.uri.includes(".")) request.uri += "/index.html";
+  return request;
+}
+```
+
+A later `tofu apply` does not replace the deployed code.
+
+The deploy needs three actions on the function: `cloudfront:DescribeFunction`, `cloudfront:UpdateFunction` and `cloudfront:PublishFunction`, on `arn:aws:cloudfront::<account>:function/<name>-viewer-request`. `tofu/github-roles` grants them to `<name>-publish` with `viewer_request_function = true`. A role that elastane does not make needs its own grant.
 
 ## What it costs
 

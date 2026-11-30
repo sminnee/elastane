@@ -2,7 +2,9 @@
 // A stub of the aws CLI. It appends its arguments, one JSON line per call,
 // to $AWS_STUB_LOG. It copies a zip given as fileb:// to $AWS_STUB_ZIP.
 // `lambda get-function` prints the next status from $AWS_STUB_STATUSES
-// ("Successful" by default). $AWS_STUB_FAIL="<service> <command>" exits 1.
+// ("Successful" by default). `cloudfront describe-function` prints ETag E1
+// and a FunctionConfig, `update-function` prints ETag E2.
+// $AWS_STUB_FAIL="<service> <command>" exits 1.
 import { appendFileSync, copyFileSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 
 const args = process.argv.slice(2);
@@ -26,4 +28,9 @@ if (call === "lambda get-function") {
   const [status, reason] = statuses[Math.min(n, statuses.length - 1)].split(":");
   console.log(JSON.stringify({ Configuration: { LastUpdateStatus: status, LastUpdateStatusReason: reason } }));
 }
+if (call === "cloudfront describe-function") {
+  console.log(JSON.stringify({ ETag: "E1", FunctionSummary: { FunctionConfig: { Comment: "c", Runtime: "cloudfront-js-2.0" } } }));
+}
+if (call === "cloudfront update-function") console.log(JSON.stringify({ ETag: "E2" }));
+if (call === "cloudfront publish-function") console.log("{}");
 if (call === "cloudfront create-invalidation") console.log("{}");
