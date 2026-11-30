@@ -306,6 +306,8 @@ The outputs are `bucket_name`, `bucket_arn`, `distribution_id`, `distribution_ar
 | `s3`, `lambda`, `dynamodb` | `true`, `false`, `false` | The site's components, as given to `tofu/site`. |
 | `distribution_arn` | — | From `tofu/site`'s outputs. |
 | `bucket_arn`, `function_arn`, `log_group_arn`, `table_arn` | `null` | From `tofu/site`'s outputs, for the components that are on. |
+| `viewer_request_function` | `false` | The site has a viewer-request function. The publish role may update and publish it. |
+| `viewer_request_function_arn` | `null` | From `tofu/site`'s outputs. Needed with `viewer_request_function`. |
 
 The outputs are `publish_role_arn`, and `function_role_arn` for `tofu/site`'s `function_role_arn`.
 

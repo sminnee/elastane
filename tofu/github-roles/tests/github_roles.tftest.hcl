@@ -79,6 +79,34 @@ run "publish_role_can_only_deploy_the_site" {
   }
 }
 
+run "publish_role_can_publish_only_the_viewer_request_function" {
+  command = plan
+
+  variables {
+    viewer_request_function     = true
+    viewer_request_function_arn = "arn:aws:cloudfront::123456789012:function/demo-viewer-request"
+  }
+
+  assert {
+    condition = [for s in jsondecode(aws_iam_role_policy.publish.policy).Statement : s if s.Sid == "PublishSiteViewerRequestFunction"] == [{
+      Sid      = "PublishSiteViewerRequestFunction"
+      Effect   = "Allow"
+      Action   = ["cloudfront:UpdateFunction", "cloudfront:PublishFunction", "cloudfront:DescribeFunction"]
+      Resource = "arn:aws:cloudfront::123456789012:function/demo-viewer-request"
+    }]
+    error_message = "Publish policy: ${aws_iam_role_policy.publish.policy}"
+  }
+}
+
+run "publish_role_without_viewer_request_function_has_no_function_grant" {
+  command = plan
+
+  assert {
+    condition     = !contains([for s in jsondecode(aws_iam_role_policy.publish.policy).Statement : s.Sid], "PublishSiteViewerRequestFunction")
+    error_message = "Without viewer_request_function, the publish role must have no CloudFront Function grant."
+  }
+}
+
 run "publish_role_without_s3_has_no_bucket_grant" {
   command = plan
 
@@ -167,6 +195,16 @@ run "without_lambda_there_is_no_execution_role_and_no_function_grant" {
     condition     = length(aws_iam_role.function) == 0 && [for s in jsondecode(aws_iam_role_policy.publish.policy).Statement : s.Sid] == ["ListSiteBucket", "WriteSiteObjects", "InvalidateSiteDistribution"]
     error_message = "Without Lambda, there must be no execution role and no function grant."
   }
+}
+
+run "rejects_a_viewer_request_function_without_its_arn" {
+  command = plan
+
+  variables {
+    viewer_request_function = true
+  }
+
+  expect_failures = [var.viewer_request_function_arn]
 }
 
 run "rejects_an_environment_that_could_forge_sub" {

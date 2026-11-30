@@ -71,3 +71,20 @@ variable "table_arn" {
   type    = string
   default = null
 }
+
+variable "viewer_request_function" {
+  description = "The site has a viewer-request function: the publish role may update and publish it."
+  type        = bool
+  default     = false
+}
+
+variable "viewer_request_function_arn" {
+  description = "From tofu/site's viewer_request_function_arn. Needed with viewer_request_function."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = !var.viewer_request_function || var.viewer_request_function_arn != null
+    error_message = "viewer_request_function = true needs viewer_request_function_arn."
+  }
+}
