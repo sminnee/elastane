@@ -292,8 +292,9 @@ Until the first deploy, every function path answers 503 "not deployed". A later 
 | `function_role_arn` | `null` | The execution role. `tofu/github-roles` makes one. |
 | `lambda_memory`, `lambda_timeout` | `256`, `10` | MB and seconds. |
 | `price_class` | `PriceClass_All` | CloudFront price class. |
+| `viewer_request_function` | `false` | A CloudFront Function, `<name>-viewer-request`, for the site's own rewrites. Needs a `name` of at most 49 characters. See [Viewer-request function](#viewer-request-function). |
 
-The outputs are `bucket_name`, `bucket_arn`, `distribution_id`, `distribution_arn`, `distribution_domain_name`, `function_name`, `function_arn`, `table_name`, `table_arn`, `log_group_arn` and `certificate_validation_records`. Each is null when its component is off.
+The outputs are `bucket_name`, `bucket_arn`, `distribution_id`, `distribution_arn`, `distribution_domain_name`, `function_name`, `function_arn`, `table_name`, `table_arn`, `log_group_arn`, `viewer_request_function_name`, `viewer_request_function_arn` and `certificate_validation_records`. Each is null when its component is off.
 
 ### `tofu/github-roles` inputs
 

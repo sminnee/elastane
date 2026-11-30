@@ -113,6 +113,11 @@ override_resource {
   target = aws_acm_certificate_validation.site
 }
 
+override_resource {
+  target = aws_cloudfront_function.viewer_request
+  values = { arn = "arn:aws:cloudfront::123456789012:function/demo-viewer-request" }
+}
+
 variables {
   name              = "demo"
   domain            = "demo.example.com"
@@ -202,6 +207,60 @@ run "the_function_origin_is_the_url_host_signed_by_its_oac" {
       aws_cloudfront_origin_access_control.function[0].signing_behavior == "always"
     )
     error_message = "The function OAC must always sign, for origin type lambda."
+  }
+}
+
+# ---------------------------------------------------------------------------
+# The viewer-request function
+
+run "the_viewer_request_function_runs_on_the_default_behaviour" {
+  command = apply
+
+  variables {
+    viewer_request_function = true
+  }
+
+  assert {
+    condition = {
+      name    = aws_cloudfront_function.viewer_request[0].name
+      runtime = aws_cloudfront_function.viewer_request[0].runtime
+      publish = aws_cloudfront_function.viewer_request[0].publish
+      } == {
+      name    = "demo-viewer-request"
+      runtime = "cloudfront-js-2.0"
+      publish = true
+    }
+    error_message = "The function must be demo-viewer-request, on cloudfront-js-2.0, published."
+  }
+
+  assert {
+    condition = [for f in one(aws_cloudfront_distribution.site.default_cache_behavior).function_association : {
+      event_type   = f.event_type
+      function_arn = f.function_arn
+      }] == [{
+      event_type   = "viewer-request"
+      function_arn = "arn:aws:cloudfront::123456789012:function/demo-viewer-request"
+    }]
+    error_message = "The default behaviour must run the function on viewer-request: ${jsonencode(one(aws_cloudfront_distribution.site.default_cache_behavior).function_association)}"
+  }
+
+  assert {
+    condition     = alltrue([for b in aws_cloudfront_distribution.site.ordered_cache_behavior : length(b.function_association) == 0])
+    error_message = "/api/* must not run the viewer-request function."
+  }
+
+  assert {
+    condition     = output.viewer_request_function_name == "demo-viewer-request" && output.viewer_request_function_arn == "arn:aws:cloudfront::123456789012:function/demo-viewer-request"
+    error_message = "The outputs must give the function's name and ARN."
+  }
+}
+
+run "without_viewer_request_function_the_default_behaviour_runs_no_function" {
+  command = plan
+
+  assert {
+    condition     = length(aws_cloudfront_function.viewer_request) == 0 && length(one(aws_cloudfront_distribution.site.default_cache_behavior).function_association) == 0
+    error_message = "Without viewer_request_function, there must be no function and no association."
   }
 }
 
@@ -373,8 +432,9 @@ run "outputs_are_null_for_components_that_are_off" {
   assert {
     condition = alltrue([for v in [
       output.function_name, output.function_arn, output.log_group_arn, output.table_name, output.table_arn,
+      output.viewer_request_function_name, output.viewer_request_function_arn,
     ] : v == null])
-    error_message = "Without Lambda and DynamoDB, their outputs must be null."
+    error_message = "Without Lambda, DynamoDB and the viewer-request function, their outputs must be null."
   }
 
   assert {
@@ -625,6 +685,27 @@ run "rejects_a_name_that_makes_the_bucket_name_too_long" {
   }
 
   expect_failures = [data.aws_caller_identity.current]
+}
+
+# <name>-viewer-request is 64 characters with a 49-character name.
+run "accepts_the_longest_name_with_a_viewer_request_function" {
+  command = plan
+
+  variables {
+    name                    = "a234567890123456789012345678901234567890123456789"
+    viewer_request_function = true
+  }
+}
+
+run "rejects_a_name_too_long_for_the_viewer_request_function" {
+  command = plan
+
+  variables {
+    name                    = "a2345678901234567890123456789012345678901234567890"
+    viewer_request_function = true
+  }
+
+  expect_failures = [var.viewer_request_function]
 }
 
 run "rejects_an_uppercase_domain" {

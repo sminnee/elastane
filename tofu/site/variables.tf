@@ -132,3 +132,14 @@ variable "lambda_timeout" {
   type        = number
   default     = 10
 }
+
+variable "viewer_request_function" {
+  description = "A CloudFront Function, <name>-viewer-request, on each viewer request of the default cache behaviour: with s3, every path but /api/*. It passes requests through until `elastane deploy --viewer-request` replaces its code."
+  type        = bool
+  default     = false
+
+  validation {
+    condition     = !var.viewer_request_function || length(var.name) <= 49
+    error_message = "viewer_request_function = true needs a name of 49 characters at most: the function name \"<name>-viewer-request\" must have 64 at most."
+  }
+}
