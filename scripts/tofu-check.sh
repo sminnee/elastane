@@ -10,4 +10,4 @@ for dir in tofu/site tofu/github-roles tofu/examples/standalone; do
   echo "== $dir"
   (cd "$dir" && tofu init -backend=false -input=false >/dev/null && tofu validate && tofu test)
 done
-node --test tofu/site/placeholder/index.test.mjs
+node --test tofu/site/placeholder/index.test.mjs tofu/site/viewer-request/index.test.mjs

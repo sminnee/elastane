@@ -49,3 +49,11 @@ output "certificate_validation_records" {
     value = o.resource_record_value
   }]
 }
+
+output "viewer_request_function_name" {
+  value = var.viewer_request_function ? aws_cloudfront_function.viewer_request[0].name : null
+}
+
+output "viewer_request_function_arn" {
+  value = var.viewer_request_function ? aws_cloudfront_function.viewer_request[0].arn : null
+}

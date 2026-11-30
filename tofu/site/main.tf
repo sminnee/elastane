@@ -250,6 +250,25 @@ resource "aws_dynamodb_table" "site" {
 }
 
 # ---------------------------------------------------------------------------
+# CloudFront Function
+
+# For the site's own rewrites, such as /posts/<slug>/ to /posts/<slug>/index.html.
+resource "aws_cloudfront_function" "viewer_request" {
+  count = var.viewer_request_function ? 1 : 0
+
+  name    = "${var.name}-viewer-request"
+  runtime = "cloudfront-js-2.0"
+  comment = "viewer-request for ${var.domain}"
+  code    = file("${path.module}/viewer-request/index.js")
+  publish = true
+
+  # `elastane deploy` owns the code. A later apply must not replace it.
+  lifecycle {
+    ignore_changes = [code]
+  }
+}
+
+# ---------------------------------------------------------------------------
 # CloudFront and the certificate
 
 resource "aws_acm_certificate" "site" {
@@ -317,6 +336,15 @@ resource "aws_cloudfront_distribution" "site" {
     compress                 = true
     cache_policy_id          = var.s3 ? local.caching_optimized_policy_id : local.caching_disabled_policy_id
     origin_request_policy_id = var.s3 ? null : local.all_viewer_except_host_header_policy_id
+
+    dynamic "function_association" {
+      for_each = var.viewer_request_function ? [1] : []
+
+      content {
+        event_type   = "viewer-request"
+        function_arn = aws_cloudfront_function.viewer_request[0].arn
+      }
+    }
   }
 
   # With S3, /api/* goes to the function. The path reaches it unchanged.
