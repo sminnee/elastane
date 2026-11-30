@@ -1,6 +1,6 @@
 {
   "name": "elastane",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "description": "Deploy a Hono + Vite site to CloudFront, Lambda, DynamoDB and S3, with a local DynamoDB for dev.",
   "license": "MIT",
   "repository": {

@@ -1,8 +1,8 @@
 # A standalone site: tofu/site and tofu/github-roles, with the account's
 # GitHub OIDC provider. Copy this root into your infra repo, and change the
-# module sources to
-#   git::https://github.com/sminnee/elastane//tofu/site?ref=v0.0.1
-#   git::https://github.com/sminnee/elastane//tofu/github-roles?ref=v0.0.1
+# module sources to these, with <version> as the elastane version you use:
+#   git::https://github.com/sminnee/elastane//tofu/site?ref=v<version>
+#   git::https://github.com/sminnee/elastane//tofu/github-roles?ref=v<version>
 
 variable "region" {
   type    = string

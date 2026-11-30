@@ -27,7 +27,7 @@ elastane is not a web framework. It expects a pnpm workspace with a [Hono](https
 
 ## Versions
 
-elastane is below 1.0, so any release can break. Use the same npm version as the `ref` of your module source: `elastane@0.0.1` with `?ref=v0.0.1`.
+elastane is below 1.0, so any release can break. Use the same version for the npm package and the `ref` of your module source: `elastane@<version>` with `?ref=v<version>`. Each release tag, `v<version>`, matches the version in `packages/elastane/package.json`.
 
 ## The project
 
@@ -227,16 +227,16 @@ For DynamoDB Local instead, start it, create the table, and set `ELASTANE_TABLE`
 
 ## Standalone setup
 
-These steps make a site in your own AWS account, without other infrastructure. They use the example root in [`tofu/examples/standalone`](tofu/examples/standalone). Copy that root into your infra repo, and change its module sources to the git form:
+These steps make a site in your own AWS account, without other infrastructure. They use the example root in [`tofu/examples/standalone`](tofu/examples/standalone). Copy that root into your infra repo, and change its module sources to the git form, with `<version>` as the elastane version you use:
 
 ```hcl
 module "site" {
-  source = "git::https://github.com/sminnee/elastane//tofu/site?ref=v0.0.1"
+  source = "git::https://github.com/sminnee/elastane//tofu/site?ref=v<version>"
   # ...
 }
 
 module "roles" {
-  source = "git::https://github.com/sminnee/elastane//tofu/github-roles?ref=v0.0.1"
+  source = "git::https://github.com/sminnee/elastane//tofu/github-roles?ref=v<version>"
   # ...
 }
 ```
