@@ -2,10 +2,11 @@
 import { parseArgs } from "node:util";
 import { deploy } from "./deploy.js";
 
-const USAGE = `usage: elastane deploy [--api <entry>] [--static <dir>]
+const USAGE = `usage: elastane deploy [--api <entry>] [--static <dir>] [--viewer-request <file.js>]
 
-  --api <entry>   bundle the Lambda entry, which exports handler, and update SITE_FUNCTION_NAME
-  --static <dir>  sync the directory to SITE_BUCKET
+  --api <entry>               bundle the Lambda entry, which exports handler, and update SITE_FUNCTION_NAME
+  --static <dir>              sync the directory to SITE_BUCKET
+  --viewer-request <file.js>  update and publish the CloudFront Function SITE_VIEWER_REQUEST_FUNCTION
   Then invalidate SITE_DISTRIBUTION_ID.
 `;
 
@@ -19,14 +20,19 @@ async function main(argv: string[]): Promise<void> {
   }
   const { values } = parseArgs({
     args: rest,
-    options: { api: { type: "string" }, static: { type: "string" }, help: { type: "boolean", short: "h" } },
+    options: {
+      api: { type: "string" },
+      static: { type: "string" },
+      "viewer-request": { type: "string" },
+      help: { type: "boolean", short: "h" },
+    },
     strict: true,
   });
   if (values.help) {
     process.stdout.write(USAGE);
     return;
   }
-  await deploy({ api: values.api, static: values.static });
+  await deploy({ api: values.api, static: values.static, viewerRequest: values["viewer-request"] });
 }
 
 main(process.argv.slice(2)).catch((error: unknown) => {

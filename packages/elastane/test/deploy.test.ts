@@ -18,10 +18,16 @@ beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), "elastane-deploy-"));
   await mkdir(join(dir, "dist"));
   await writeFile(join(dir, "dist", "index.html"), "<!doctype html>");
+  await writeFile(join(dir, "viewer-request.js"), "function handler(event) { return event.request; }");
 });
 afterEach(() => rm(dir, { recursive: true, force: true }));
 
-const site = { SITE_FUNCTION_NAME: "fn", SITE_BUCKET: "bucket", SITE_DISTRIBUTION_ID: "EDIST" };
+const site = {
+  SITE_FUNCTION_NAME: "fn",
+  SITE_BUCKET: "bucket",
+  SITE_DISTRIBUTION_ID: "EDIST",
+  SITE_VIEWER_REQUEST_FUNCTION: "demo-viewer-request",
+};
 
 // Runs the CLI with the stub aws first on PATH.
 function run(args: string[], env: Record<string, string> = {}) {
@@ -49,7 +55,7 @@ function run(args: string[], env: Record<string, string> = {}) {
 }
 
 // Runs deploy() in this process, with the stub aws and fast polling.
-async function runHere(options: { api?: string; static?: string }, env: Record<string, string>, timeoutMs = 5_000) {
+async function runHere(options: { api?: string; static?: string; viewerRequest?: string }, env: Record<string, string>, timeoutMs = 5_000) {
   const log = join(dir, "aws.log");
   const error = await deploy(
     options,
@@ -68,12 +74,23 @@ const steps = (calls: string[][]) => calls.map((c) => c.slice(0, 2).join(" "));
 
 // The calls, with the temp zip path as a placeholder.
 const withZip = (calls: string[][]) =>
-  calls.map((c) => c.map((arg) => (arg.startsWith("fileb://") ? "fileb://<zip>" : arg)));
+  calls.map((c) => c.map((arg) => (arg.startsWith("fileb://") && arg.endsWith(".zip") ? "fileb://<zip>" : arg)));
+
+const viewerRequestCalls = (file: string) => [
+  ["cloudfront", "describe-function", "--name", "demo-viewer-request", "--stage", "DEVELOPMENT", "--output", "json"],
+  [
+    "cloudfront", "update-function", "--name", "demo-viewer-request", "--if-match", "E1",
+    "--function-config", '{"Comment":"c","Runtime":"cloudfront-js-2.0"}',
+    "--function-code", `fileb://${file}`, "--output", "json",
+  ],
+  ["cloudfront", "publish-function", "--name", "demo-viewer-request", "--if-match", "E2", "--output", "json"],
+];
 
 describe("elastane deploy", () => {
-  it("updates the function, waits, syncs the bucket, then invalidates", async () => {
+  it("updates the function, waits, syncs the bucket, publishes the viewer-request function, then invalidates", async () => {
+    const viewerRequest = join(dir, "viewer-request.js");
     const { error, calls } = await runHere(
-      { api: entry, static: join(dir, "dist") },
+      { api: entry, static: join(dir, "dist"), viewerRequest },
       { ...site, AWS_STUB_STATUSES: "InProgress,Successful" },
     );
     expect(error).toBeUndefined();
@@ -83,9 +100,55 @@ describe("elastane deploy", () => {
       getFunction,
       getFunction,
       ["s3", "sync", join(dir, "dist"), "s3://bucket", "--delete"],
+      ...viewerRequestCalls(viewerRequest),
       ["cloudfront", "create-invalidation", "--distribution-id", "EDIST", "--paths", "/*", "--output", "json"],
     ]);
   });
+
+  it("deploys only the viewer-request function with --viewer-request", async () => {
+    const viewerRequest = join(dir, "viewer-request.js");
+    const { code, stderr, calls } = await run(["deploy", "--viewer-request", viewerRequest], {
+      SITE_VIEWER_REQUEST_FUNCTION: "demo-viewer-request",
+      SITE_DISTRIBUTION_ID: "EDIST",
+    });
+    expect(code, stderr).toBe(0);
+    expect(calls).toEqual([
+      ...viewerRequestCalls(viewerRequest),
+      ["cloudfront", "create-invalidation", "--distribution-id", "EDIST", "--paths", "/*", "--output", "json"],
+    ]);
+  });
+
+  for (const [name, setup] of [
+    ["missing", () => rm(join(dir, "viewer-request.js"))],
+    ["empty", () => writeFile(join(dir, "viewer-request.js"), "")],
+    ["directory as a", () => rm(join(dir, "viewer-request.js")).then(() => mkdir(join(dir, "viewer-request.js")))],
+  ] as const) {
+    it(`refuses a ${name} --viewer-request file before any aws call`, async () => {
+      await setup();
+      const { code, calls, stderr } = await run(
+        ["deploy", "--static", join(dir, "dist"), "--viewer-request", join(dir, "viewer-request.js")],
+        site,
+      );
+      expect(code).not.toBe(0);
+      expect(stderr).toContain("missing or empty");
+      expect(calls).toEqual([]);
+    });
+  }
+
+  for (const [failing, done] of [
+    ["cloudfront describe-function", ["cloudfront describe-function"]],
+    ["cloudfront update-function", ["cloudfront describe-function", "cloudfront update-function"]],
+    ["cloudfront publish-function", ["cloudfront describe-function", "cloudfront update-function", "cloudfront publish-function"]],
+  ] as const) {
+    it(`stops with no invalidation when ${failing} fails`, async () => {
+      const { code, calls } = await run(["deploy", "--viewer-request", join(dir, "viewer-request.js")], {
+        ...site,
+        AWS_STUB_FAIL: failing,
+      });
+      expect(code).not.toBe(0);
+      expect(steps(calls)).toEqual(done);
+    });
+  }
 
   it("bundles a Hono entry whose handler answers a function-URL event", async () => {
     const { code, stderr, calls } = await run(["deploy", "--api", entry], site);
@@ -136,26 +199,27 @@ describe("elastane deploy", () => {
     expect(steps(calls)).toEqual(["s3 sync", "cloudfront create-invalidation"]);
   });
 
-  for (const [flags, missing] of [
-    [["--api", entry], "SITE_FUNCTION_NAME"],
-    [["--static"], "SITE_BUCKET"],
-    [["--static"], "SITE_DISTRIBUTION_ID"],
+  for (const [flag, missing] of [
+    ["--api", "SITE_FUNCTION_NAME"],
+    ["--static", "SITE_BUCKET"],
+    ["--static", "SITE_DISTRIBUTION_ID"],
+    ["--viewer-request", "SITE_VIEWER_REQUEST_FUNCTION"],
   ] as const) {
-    it(`fails before any aws call without ${missing} for ${flags[0]}`, async () => {
+    it(`fails before any aws call without ${missing} for ${flag}`, async () => {
       const env: Record<string, string> = { ...site };
       delete env[missing];
-      const args = flags[0] === "--static" ? ["--static", join(dir, "dist")] : [...flags];
-      const { code, calls, stderr } = await run(["deploy", ...args], env);
+      const value = { "--api": entry, "--static": join(dir, "dist"), "--viewer-request": join(dir, "viewer-request.js") }[flag];
+      const { code, calls, stderr } = await run(["deploy", flag, value], env);
       expect(code).not.toBe(0);
       expect(stderr).toContain(missing);
       expect(calls).toEqual([]);
     });
   }
 
-  it("refuses a deploy with neither --api nor --static", async () => {
+  it("refuses a deploy with none of --api, --static and --viewer-request", async () => {
     const { code, calls, stderr } = await run(["deploy"], site);
     expect(code).not.toBe(0);
-    expect(stderr).toContain("--api");
+    expect(stderr).toContain("--api <entry>, --static <dir> and --viewer-request <file.js>");
     expect(calls).toEqual([]);
   });
 
