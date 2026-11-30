@@ -106,6 +106,11 @@ override_resource {
 }
 
 override_resource {
+  target = module.site.aws_cloudfront_function.viewer_request
+  values = { arn = "arn:aws:cloudfront::123456789012:function/demo-viewer-request" }
+}
+
+override_resource {
   target = module.roles.aws_iam_role.publish
   values = { arn = "arn:aws:iam::123456789012:role/demo-publish" }
 }
@@ -132,12 +137,17 @@ variables {
 run "outputs_give_the_github_environment_variables" {
   command = apply
 
+  variables {
+    viewer_request_function = true
+  }
+
   assert {
     condition = output.github_environment_variables == {
-      AWS_PUBLISH_ROLE_ARN = "arn:aws:iam::123456789012:role/demo-publish"
-      SITE_BUCKET          = "demo-123456789012"
-      SITE_DISTRIBUTION_ID = "EDIST"
-      SITE_FUNCTION_NAME   = "demo"
+      AWS_PUBLISH_ROLE_ARN         = "arn:aws:iam::123456789012:role/demo-publish"
+      SITE_BUCKET                  = "demo-123456789012"
+      SITE_DISTRIBUTION_ID         = "EDIST"
+      SITE_FUNCTION_NAME           = "demo"
+      SITE_VIEWER_REQUEST_FUNCTION = "demo-viewer-request"
     }
     error_message = "Variables: ${jsonencode(output.github_environment_variables)}"
   }
@@ -153,6 +163,6 @@ run "outputs_leave_out_the_variables_of_components_that_are_off" {
 
   assert {
     condition     = keys(output.github_environment_variables) == ["AWS_PUBLISH_ROLE_ARN", "SITE_BUCKET", "SITE_DISTRIBUTION_ID"]
-    error_message = "Without Lambda, there must be no SITE_FUNCTION_NAME."
+    error_message = "Without Lambda and the viewer-request function, there must be no SITE_FUNCTION_NAME and no SITE_VIEWER_REQUEST_FUNCTION."
   }
 }
