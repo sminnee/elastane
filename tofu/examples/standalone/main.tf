@@ -69,6 +69,12 @@ variable "dynamodb_indexes" {
   default = []
 }
 
+variable "viewer_request_function" {
+  description = "A CloudFront Function on each viewer request. See tofu/site."
+  type        = bool
+  default     = false
+}
+
 # An account has at most one OIDC provider for this URL.
 resource "aws_iam_openid_connect_provider" "github" {
   count          = var.github_oidc_provider_arn == null ? 1 : 0
@@ -91,6 +97,8 @@ module "site" {
   dynamodb          = var.dynamodb
   dynamodb_indexes  = var.dynamodb_indexes
   function_role_arn = module.roles.function_role_arn
+
+  viewer_request_function = var.viewer_request_function
 }
 
 module "roles" {
@@ -101,13 +109,16 @@ module "roles" {
   github_repo              = var.github_repo
   github_environment       = var.github_environment
 
-  s3       = var.s3
-  lambda   = var.lambda
-  dynamodb = var.dynamodb
+  s3                      = var.s3
+  lambda                  = var.lambda
+  dynamodb                = var.dynamodb
+  viewer_request_function = var.viewer_request_function
 
   distribution_arn = module.site.distribution_arn
   bucket_arn       = module.site.bucket_arn
   function_arn     = module.site.function_arn
   log_group_arn    = module.site.log_group_arn
   table_arn        = module.site.table_arn
+
+  viewer_request_function_arn = module.site.viewer_request_function_arn
 }
