@@ -253,6 +253,7 @@ The example's inputs:
 | `s3`, `lambda`, `dynamodb` | `true` |
 | `dynamodb_indexes` | `[]` |
 | `viewer_request_function` | `false` |
+| `error_page` | `null` |
 
 If you change `region`, change `aws-region` in the deploy workflow too. The certificate is in `us-east-1`, because CloudFront needs it there.
 

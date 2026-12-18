@@ -75,6 +75,15 @@ variable "viewer_request_function" {
   default     = false
 }
 
+variable "error_page" {
+  description = "The page for a missing key. See tofu/site."
+  type = object({
+    path   = string
+    status = number
+  })
+  default = null
+}
+
 # An account has at most one OIDC provider for this URL.
 resource "aws_iam_openid_connect_provider" "github" {
   count          = var.github_oidc_provider_arn == null ? 1 : 0
@@ -99,6 +108,7 @@ module "site" {
   function_role_arn = module.roles.function_role_arn
 
   viewer_request_function = var.viewer_request_function
+  error_page              = var.error_page
 }
 
 module "roles" {
