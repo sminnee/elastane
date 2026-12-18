@@ -363,6 +363,19 @@ resource "aws_cloudfront_distribution" "site" {
     }
   }
 
+  # A missing key gives 403 through the OAC. 404 is listed for a bucket that
+  # can list its keys.
+  dynamic "custom_error_response" {
+    for_each = var.error_page == null ? [] : [403, 404]
+
+    content {
+      error_code            = custom_error_response.value
+      response_code         = var.error_page.status
+      response_page_path    = var.error_page.path
+      error_caching_min_ttl = 10
+    }
+  }
+
   restrictions {
     geo_restriction {
       restriction_type = "none"

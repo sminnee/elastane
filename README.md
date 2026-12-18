@@ -253,6 +253,7 @@ The example's inputs:
 | `s3`, `lambda`, `dynamodb` | `true` |
 | `dynamodb_indexes` | `[]` |
 | `viewer_request_function` | `false` |
+| `error_page` | `null` |
 
 If you change `region`, change `aws-region` in the deploy workflow too. The certificate is in `us-east-1`, because CloudFront needs it there.
 
@@ -294,6 +295,7 @@ Until the first deploy, every function path answers 503 "not deployed". A later 
 | `lambda_memory`, `lambda_timeout` | `256`, `10` | MB and seconds. |
 | `price_class` | `PriceClass_All` | CloudFront price class. |
 | `viewer_request_function` | `false` | A CloudFront Function, `<name>-viewer-request`, for the site's own rewrites. Needs a `name` of at most 49 characters. See [Viewer-request function](#viewer-request-function). |
+| `error_page` | `null` | `{ path, status }`: the page for a missing key, with status 404, or 200 for a single-page app. Needs `lambda = false`. See [Missing pages](#missing-pages). |
 
 The outputs are `bucket_name`, `bucket_arn`, `distribution_id`, `distribution_arn`, `distribution_domain_name`, `function_name`, `function_arn`, `table_name`, `table_arn`, `log_group_arn`, `viewer_request_function_name`, `viewer_request_function_arn` and `certificate_validation_records`. Each is null when its component is off.
 
@@ -387,6 +389,21 @@ function handler(event) {
 A later `tofu apply` does not replace the deployed code.
 
 The deploy needs three actions on the function: `cloudfront:DescribeFunction`, `cloudfront:UpdateFunction` and `cloudfront:PublishFunction`, on `arn:aws:cloudfront::<account>:function/<name>-viewer-request`. `tofu/github-roles` grants them to `<name>-publish` with `viewer_request_function = true`. A role that elastane does not make needs its own grant.
+
+### Missing pages
+
+The bucket is private, so S3 answers 403, not 404, for a key that does not exist. The visitor sees S3's `AccessDenied` XML. The viewer-request function runs before S3, so it cannot see that a key is missing.
+
+`error_page` makes CloudFront answer 403 and 404 with a page from the bucket:
+
+```hcl
+error_page = { path = "/404.html", status = 404 }   # a static site
+error_page = { path = "/index.html", status = 200 } # a single-page app
+```
+
+Deploy the page with the site. If it is missing too, CloudFront returns its own error. CloudFront caches each 403 and 404 for 10 seconds, its default, so a page you deploy later with `aws s3 sync` shows without an invalidation. `elastane deploy` invalidates every path anyway.
+
+`error_page` needs `lambda = false`, so the site serves only the bucket. The error responses apply to the whole distribution, so with a function they would replace the 403 and 404 bodies of `/api/*`.
 
 ## What it costs
 

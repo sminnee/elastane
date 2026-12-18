@@ -265,6 +265,64 @@ run "without_viewer_request_function_the_default_behaviour_runs_no_function" {
 }
 
 # ---------------------------------------------------------------------------
+# Error pages
+
+run "an_error_page_answers_403_and_404_with_the_page_and_its_status" {
+  command = plan
+
+  variables {
+    lambda     = false
+    dynamodb   = false
+    error_page = { path = "/404.html", status = 404 }
+  }
+
+  assert {
+    condition = toset([for r in aws_cloudfront_distribution.site.custom_error_response : {
+      error_code            = r.error_code
+      response_code         = r.response_code
+      response_page_path    = r.response_page_path
+      error_caching_min_ttl = r.error_caching_min_ttl
+      }]) == toset([
+      { error_code = 403, response_code = 404, response_page_path = "/404.html", error_caching_min_ttl = 10 },
+      { error_code = 404, response_code = 404, response_page_path = "/404.html", error_caching_min_ttl = 10 },
+    ])
+    error_message = "403 and 404 must serve /404.html with 404, cached 10 s: ${jsonencode(aws_cloudfront_distribution.site.custom_error_response)}"
+  }
+}
+
+run "an_spa_error_page_answers_with_index_html_and_200" {
+  command = plan
+
+  variables {
+    lambda     = false
+    dynamodb   = false
+    error_page = { path = "/index.html", status = 200 }
+  }
+
+  assert {
+    condition = toset([for r in aws_cloudfront_distribution.site.custom_error_response : {
+      error_code            = r.error_code
+      response_code         = r.response_code
+      response_page_path    = r.response_page_path
+      error_caching_min_ttl = r.error_caching_min_ttl
+      }]) == toset([
+      { error_code = 403, response_code = 200, response_page_path = "/index.html", error_caching_min_ttl = 10 },
+      { error_code = 404, response_code = 200, response_page_path = "/index.html", error_caching_min_ttl = 10 },
+    ])
+    error_message = "403 and 404 must serve /index.html with 200, cached 10 s: ${jsonencode(aws_cloudfront_distribution.site.custom_error_response)}"
+  }
+}
+
+run "without_error_page_there_are_no_custom_error_responses" {
+  command = plan
+
+  assert {
+    condition     = length(aws_cloudfront_distribution.site.custom_error_response) == 0
+    error_message = "Without error_page, there must be no custom error responses."
+  }
+}
+
+# ---------------------------------------------------------------------------
 # Access
 
 run "the_function_url_needs_iam_and_only_the_distribution_can_call_it" {
@@ -726,4 +784,50 @@ run "rejects_a_url_as_domain" {
   }
 
   expect_failures = [var.domain]
+}
+
+run "rejects_an_error_page_path_without_a_leading_slash" {
+  command = plan
+
+  variables {
+    lambda     = false
+    dynamodb   = false
+    error_page = { path = "404.html", status = 404 }
+  }
+
+  expect_failures = [var.error_page]
+}
+
+run "rejects_an_error_page_with_a_null_path" {
+  command = plan
+
+  variables {
+    lambda     = false
+    dynamodb   = false
+    error_page = { path = null, status = 404 }
+  }
+
+  expect_failures = [var.error_page]
+}
+
+run "rejects_an_error_page_status_other_than_404_or_200" {
+  command = plan
+
+  variables {
+    lambda     = false
+    dynamodb   = false
+    error_page = { path = "/404.html", status = 403 }
+  }
+
+  expect_failures = [var.error_page]
+}
+
+run "rejects_an_error_page_with_lambda" {
+  command = plan
+
+  variables {
+    error_page = { path = "/404.html", status = 404 }
+  }
+
+  expect_failures = [var.error_page]
 }
