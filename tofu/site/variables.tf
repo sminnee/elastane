@@ -143,3 +143,29 @@ variable "viewer_request_function" {
     error_message = "viewer_request_function = true needs a name of 49 characters at most: the function name \"<name>-viewer-request\" must have 64 at most."
   }
 }
+
+variable "error_page" {
+  description = "The page for a missing key: CloudFront serves `path` with `status` 404, or 200 for a single-page app's `/index.html`. Needs lambda = false."
+  type = object({
+    path   = string
+    status = number
+  })
+  default = null
+
+  # Conditionals, not ||: OpenTofu evaluates both sides, and .path on null
+  # fails. can() turns a null path into a failed check, not an error.
+  validation {
+    condition     = var.error_page == null ? true : can(regex("^/", var.error_page.path))
+    error_message = "error_page.path must start with \"/\", such as /404.html."
+  }
+
+  validation {
+    condition     = var.error_page == null ? true : contains([404, 200], var.error_page.status)
+    error_message = "error_page.status must be 404, or 200 for a single-page app's /index.html."
+  }
+
+  validation {
+    condition     = var.error_page == null ? true : !var.lambda
+    error_message = "error_page needs lambda = false: custom error responses apply to the whole distribution and would replace the /api/* 403 and 404 bodies."
+  }
+}
